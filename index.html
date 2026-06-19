@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>जेम ब्लॉक पज़ल</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhai+2:wght@500;600;700&family=Hind:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-deep:#070D09;
+    --stone:#1E2B22;
+    --stone-light:#2C4133;
+    --stone-dark:#121C16;
+    --gold:#E3B23C;
+    --gold-soft:#F4D27A;
+    --cream:#E9E4D6;
+    --muted:#9FB3A4;
+    --valid:#5CD37C;
+    --invalid:#E2545A;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    min-height:100vh;
+    display:flex;align-items:center;justify-content:center;
+    background:
+      radial-gradient(circle at 20% 0%, #16261C, transparent 55%),
+      radial-gradient(circle at 85% 100%, #142019, transparent 50%),
+      var(--bg-deep);
+    font-family:'Hind',sans-serif;
+    color:var(--cream);
+    padding:18px;
+    overscroll-behavior:none;
+  }
+  body.dragging-active{overflow:hidden;touch-action:none;}
+
+  .frame{
+    width:min(94vw,460px);
+    background:linear-gradient(165deg, var(--stone), var(--stone-dark));
+    border-radius:24px;
+    padding:18px 18px 22px;
+    box-shadow:0 30px 60px -20px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.05), 0 0 0 1px rgba(227,178,60,0.15);
+    position:relative;
+  }
+
+  .topbar{display:flex;gap:10px;margin-bottom:16px;}
+  .stat-box{
+    flex:1;border-radius:12px;padding:9px 6px;text-align:center;
+    background:linear-gradient(165deg, var(--stone-light), var(--stone-dark));
+    box-shadow:inset 0 0 0 1px rgba(227,178,60,0.25);
+  }
+  .stat-box .icon{font-size:15px;}
+  .stat-box .num{
+    font-family:'Baloo Bhai 2',cursive;font-size:22px;color:var(--gold-soft);
+    display:block;line-height:1.1;
+  }
+  .stat-box .lbl{font-size:10px;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);}
+  .pause-box{
+    flex:0 0 56px;border-radius:12px;border:none;cursor:pointer;
+    background:linear-gradient(165deg,#C24C4C,#7E2424);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,0.25), 0 3px 6px rgba(0,0,0,0.4);
+    color:#fff;font-size:18px;
+  }
+
+  .board-wrap{position:relative;}
+  .board{
+    position:relative;width:100%;aspect-ratio:1/1;
+    background:linear-gradient(165deg, var(--stone-dark), #0C140F);
+    border-radius:16px;
+    box-shadow:inset 0 4px 16px rgba(0,0,0,0.6), inset 0 0 0 2px rgba(227,178,60,0.12);
+    overflow:hidden;
+  }
+  .cell{
+    position:absolute;border-radius:6px;
+    background:rgba(255,255,255,0.035);
+    box-shadow:inset 0 2px 4px rgba(0,0,0,0.5), inset 0 -1px 0 rgba(255,255,255,0.04);
+    transition:background 0.12s ease, box-shadow 0.12s ease;
+  }
+  .cell.preview-valid{background:rgba(92,211,124,0.30); box-shadow:inset 0 0 0 2px rgba(92,211,124,0.65);}
+  .cell.preview-invalid{background:rgba(226,84,90,0.30); box-shadow:inset 0 0 0 2px rgba(226,84,90,0.6);}
+  .cell.preview-clear{background:rgba(227,178,60,0.40); box-shadow:inset 0 0 0 2px rgba(244,210,122,0.85);}
+
+  .block{
+    position:absolute;border-radius:7px;
+    box-shadow:inset 0 2px 0 rgba(255,255,255,0.5), inset 0 -3px 6px rgba(0,0,0,0.35), 0 2px 4px rgba(0,0,0,0.35);
+    transform:scale(1);
+    transition:transform 0.18s cubic-bezier(.4,1.6,.5,1), opacity 0.18s ease;
+  }
+  .block.clearing{transform:scale(0.35) rotate(12deg);opacity:0;}
+
+  .ghost-piece{position:fixed;top:0;left:0;z-index:9999;pointer-events:none;}
+  .ghost-cell{
+    position:absolute;border-radius:7px;
+    box-shadow:inset 0 2px 0 rgba(255,255,255,0.55), inset 0 -3px 6px rgba(0,0,0,0.3), 0 8px 14px rgba(0,0,0,0.5);
+    opacity:0.92;
+  }
+
+  .score-popup{
+    position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);
+    font-family:'Baloo Bhai 2',cursive;font-size:26px;color:var(--gold-soft);
+    text-shadow:0 2px 8px rgba(0,0,0,0.6);
+    opacity:1;transition:transform 0.7s ease, opacity 0.7s ease;
+    pointer-events:none;z-index:40;
+  }
+  .score-popup.rise{opacity:0;transform:translate(-50%,-190%);}
+
+  .tray{display:flex;gap:10px;margin-top:16px;}
+  .tray-slot{
+    flex:1;min-height:88px;border-radius:14px;
+    background:linear-gradient(165deg, var(--stone-dark), #0C140F);
+    box-shadow:inset 0 3px 10px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(227,178,60,0.12);
+    display:flex;align-items:center;justify-content:center;position:relative;
+  }
+  .tray-piece{position:relative;touch-action:none;cursor:grab;}
+  .mini-cell{position:absolute;border-radius:4px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.5), inset 0 -2px 3px rgba(0,0,0,0.3);}
+
+  .bottom-row{margin-top:14px;display:flex;justify-content:center;}
+  .newgame-btn{
+    background:transparent;color:var(--muted);border:none;
+    font-family:'Hind',sans-serif;font-size:13px;letter-spacing:0.03em;
+    padding:6px 14px;border-radius:8px;cursor:pointer;
+    box-shadow:inset 0 0 0 1px rgba(159,179,164,0.3);
+  }
+  .newgame-btn:hover{color:var(--cream);box-shadow:inset 0 0 0 1px rgba(227,178,60,0.5);}
+
+  .overlay{
+    position:absolute;inset:0;background:rgba(7,13,9,0.86);
+    display:flex;align-items:center;justify-content:center;border-radius:16px;
+    opacity:1;transition:opacity 0.25s ease;
+  }
+  .overlay.hidden{opacity:0;pointer-events:none;}
+  .overlay-card{text-align:center;padding:24px 28px;border-radius:16px;
+    background:linear-gradient(165deg, var(--stone-light), var(--stone-dark));
+    box-shadow:0 0 0 1px rgba(227,178,60,0.35), 0 20px 40px rgba(0,0,0,0.5);
+    min-width:200px;
+  }
+  .overlay-title{font-family:'Baloo Bhai 2',cursive;font-size:22px;color:var(--gold-soft);margin:0 0 6px;}
+  .overlay-sub{margin:0 0 16px;color:var(--muted);font-size:14px;}
+  .overlay-btn{
+    background:linear-gradient(165deg, var(--gold-soft), var(--gold));
+    color:#3A2A05;border:none;padding:11px 22px;border-radius:10px;
+    font-family:'Hind',sans-serif;font-weight:600;font-size:14px;cursor:pointer;
+  }
+  .overlay-btn:active{transform:scale(0.97);}
+
+  button:focus-visible, .tray-piece:focus-visible{outline:3px solid var(--gold-soft);outline-offset:2px;}
+
+  @media (prefers-reduced-motion: reduce){
+    .block, .cell, .overlay, .score-popup{transition:none;}
+  }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <div class="topbar">
+      <div class="stat-box"><span class="icon">🏆</span><span class="num" id="bestNum">--</span><span class="lbl">Best</span></div>
+      <div class="stat-box"><span class="num" id="scoreNum">0</span><span class="lbl">Score</span></div>
+      <button class="pause-box" id="pauseBtn" aria-label="Pause">❚❚</button>
+    </div>
+
+    <div class="board-wrap" id="boardWrap">
+      <div class="board" id="board">
+        <div id="cellsLayer" style="position:absolute;inset:0;"></div>
+        <div id="blocksLayer" style="position:absolute;inset:0;"></div>
+      </div>
+      <div class="overlay hidden" id="pauseOverlay">
+        <div class="overlay-card">
+          <p class="overlay-title">विराम</p>
+          <p class="overlay-sub">खेल रुका हुआ है</p>
+          <button class="overlay-btn" id="resumeBtn">जारी रखें</button>
+        </div>
+      </div>
+      <div class="overlay hidden" id="gameOverOverlay">
+        <div class="overlay-card">
+          <p class="overlay-title">खेल समाप्त 💎</p>
+          <p class="overlay-sub" id="finalScoreText">स्कोर: 0</p>
+          <button class="overlay-btn" id="restartBtn">फिर से खेलें</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tray" id="tray">
+      <div class="tray-slot" id="slot0"></div>
+      <div class="tray-slot" id="slot1"></div>
+      <div class="tray-slot" id="slot2"></div>
+    </div>
+
+    <div class="bottom-row">
+      <button class="newgame-btn" id="newGameBtn">नया खेल</button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const SIZE = 8;
+  const COLORS = [
+    {a:'#FF6B7A', b:'#C81E3F'},
+    {a:'#3FE08A', b:'#0E8F4E'},
+    {a:'#5FB3FF', b:'#1C5FC2'},
+    {a:'#FFD24C', b:'#D98E04'},
+    {a:'#D08CFF', b:'#7B2FCB'},
+    {a:'#4DE9E2', b:'#0F9C97'},
+  ];
+  const SHAPES = [
+    [[0,0]],
+    [[0,0],[0,1]],
+    [[0,0],[1,0]],
+    [[0,0],[0,1],[0,2]],
+    [[0,0],[1,0],[2,0]],
+    [[0,0],[0,1],[0,2],[0,3]],
+    [[0,0],[1,0],[2,0],[3,0]],
+    [[0,0],[0,1],[0,2],[0,3],[0,4]],
+    [[0,0],[1,0],[2,0],[3,0],[4,0]],
+    [[0,0],[0,1],[1,0],[1,1]],
+    [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]],
+    [[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]],
+    [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],
+    [[0,0],[1,0],[2,0],[2,1]],
+    [[0,0],[0,1],[1,0],[2,0]],
+    [[0,0],[0,1],[0,2],[1,0]],
+    [[0,0],[0,1],[0,2],[1,2]],
+    [[0,0],[1,0],[1,1],[2,1]],
+    [[0,1],[1,0],[1,1],[2,0]],
+    [[0,0],[0,1],[0,2],[1,1]],
+    [[0,1],[1,0],[1,1],[1,2]],
+    [[0,1],[1,0],[1,1],[1,2],[2,1]],
+    [[0,0],[0,1],[1,0]],
+    [[0,0],[0,1],[1,1]],
+    [[0,0],[1,0],[1,1]],
+    [[0,1],[1,0],[1,1]],
+  ];
+
+  const boardEl = document.getElementById('board');
+  const boardWrapEl = document.getElementById('boardWrap');
+  const cellsLayer = document.getElementById('cellsLayer');
+  const blocksLayer = document.getElementById('blocksLayer');
+  const scoreNumEl = document.getElementById('scoreNum');
+  const bestNumEl = document.getElementById('bestNum');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScoreText = document.getElementById('finalScoreText');
+  const restartBtn = document.getElementById('restartBtn');
+  const newGameBtn = document.getElementById('newGameBtn');
+  const slotEls = [document.getElementById('slot0'), document.getElementById('slot1'), document.getElementById('slot2')];
+
+  let grid, cellEls, blockEls, traySlots, score, best, cellSize;
+  let paused = false, isGameOver = false;
+  let draggingSlot = null, draggingShapeData = null, ghostEl = null, currentPlacement = null;
+
+  function shuffleArray(arr){
+    for(let i=arr.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]] = [arr[j],arr[i]];
+    }
+    return arr;
+  }
+  function shapeDims(shape){
+    let maxR=0, maxC=0;
+    shape.forEach(([r,c])=>{ if(r>maxR)maxR=r; if(c>maxC)maxC=c; });
+    return {rows:maxR+1, cols:maxC+1};
+  }
+  function canPlace(shape, g, r0, c0){
+    for(const [dr,dc] of shape){
+      const r=r0+dr, c=c0+dc;
+      if(r<0||r>=SIZE||c<0||c>=SIZE) return false;
+      if(g[r][c]!==null) return false;
+    }
+    return true;
+  }
+  function canPlaceAnywhere(shape, g){
+    for(let r0=0;r0<SIZE;r0++) for(let c0=0;c0<SIZE;c0++) if(canPlace(shape,g,r0,c0)) return true;
+    return false;
+  }
+  function findFullLines(g){
+    const fullRows=[], fullCols=[];
+    for(let r=0;r<SIZE;r++){ if(g[r].every(v=>v!==null)) fullRows.push(r); }
+    for(let c=0;c<SIZE;c++){
+      let full=true;
+      for(let r=0;r<SIZE;r++){ if(g[r][c]===null){full=false;break;} }
+      if(full) fullCols.push(c);
+    }
+    return {fullRows, fullCols};
+  }
+  function generatePiece(g){
+    const order = shuffleArray([...Array(SHAPES.length).keys()]);
+    for(const idx of order){
+      if(canPlaceAnywhere(SHAPES[idx], g)) return {shape:SHAPES[idx], color:Math.floor(Math.random()*COLORS.length)};
+    }
+    return {shape:[[0,0]], color:Math.floor(Math.random()*COLORS.length)};
+  }
+
+  function computeCellSize(){
+    cellSize = boardEl.getBoundingClientRect().width / SIZE;
+  }
+  function geometry(){
+    const socketGap = Math.max(2, cellSize*0.05);
+    const blockGap = Math.max(4, cellSize*0.14);
+    return {socketGap, blockGap, socketSize:cellSize-socketGap, blockSize:cellSize-blockGap};
+  }
+
+  function buildCellsLayer(){
+    cellsLayer.innerHTML = '';
+    cellEls = [];
+    for(let r=0;r<SIZE;r++){
+      const row=[];
+      for(let c=0;c<SIZE;c++){
+        const div=document.createElement('div');
+        div.className='cell';
+        cellsLayer.appendChild(div);
+        row.push(div);
+      }
+      cellEls.push(row);
+    }
+  }
+
+  function repositionAll(){
+    computeCellSize();
+    const geo = geometry();
+    for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+      const el = cellEls[r][c];
+      el.style.left = (c*cellSize + (cellSize-geo.socketSize)/2) + 'px';
+      el.style.top = (r*cellSize + (cellSize-geo.socketSize)/2) + 'px';
+      el.style.width = geo.socketSize + 'px';
+      el.style.height = geo.socketSize + 'px';
+      const bEl = blockEls[r][c];
+      if(bEl){
+        bEl.style.left = (c*cellSize + (cellSize-geo.blockSize)/2) + 'px';
+        bEl.style.top = (r*cellSize + (cellSize-geo.blockSize)/2) + 'px';
+        bEl.style.width = geo.blockSize + 'px';
+        bEl.style.height = geo.blockSize + 'px';
+      }
+    }
+  }
+
+  function renderNewBlocks(cells, colorIdx){
+    const geo = geometry();
+    cells.forEach(([r,c])=>{
+      const div = document.createElement('div');
+      div.className = 'block';
+      div.style.left = (c*cellSize + (cellSize-geo.blockSize)/2) + 'px';
+      div.style.top = (r*cellSize + (cellSize-geo.blockSize)/2) + 'px';
+      div.style.width = geo.blockSize + 'px';
+      div.style.height = geo.blockSize + 'px';
+      div.style.background = `linear-gradient(145deg, ${COLORS[colorIdx].a}, ${COLORS[colorIdx].b})`;
+      blocksLayer.appendChild(div);
+      blockEls[r][c] = div;
+    });
+  }
+
+  function clearPreview(){
+    for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+      cellEls[r][c].classList.remove('preview-valid','preview-invalid','preview-clear');
+    }
+  }
+
+  function renderTraySlot(i){
+    const el = slotEls[i];
+    el.innerHTML = '';
+    const slot = traySlots[i];
+    if(!slot) return;
+    const dims = shapeDims(slot.shape);
+    const mc = 17, mgap = 3;
+    const container = document.createElement('div');
+    container.className = 'tray-piece';
+    container.tabIndex = 0;
+    container.style.width = (dims.cols*mc) + 'px';
+    container.style.height = (dims.rows*mc) + 'px';
+    slot.shape.forEach(([dr,dc])=>{
+      const mini = document.createElement('div');
+      mini.className = 'mini-cell';
+      mini.style.left = (dc*mc + mgap/2) + 'px';
+      mini.style.top = (dr*mc + mgap/2) + 'px';
+      mini.style.width = (mc-mgap) + 'px';
+      mini.style.height = (mc-mgap) + 'px';
+      mini.style.background = `linear-gradient(145deg, ${COLORS[slot.color].a}, ${COLORS[slot.color].b})`;
+      container.appendChild(mini);
+    });
+    container.addEventListener('pointerdown', (e)=> onTrayPointerDown(e, i));
+    el.appendChild(container);
+  }
+  function renderAllTraySlots(){ for(let i=0;i<3;i++) renderTraySlot(i); }
+
+  function updateScoreDisplay(){ scoreNumEl.textContent = score; }
+  async function loadBest(){
+    bestNumEl.textContent = '--';
+    try{
+      const res = await window.storage.get('jewelblock-best', false);
+      if(res && res.value){ best = Number(res.value); bestNumEl.textContent = best; }
+      else best = 0;
+    }catch(e){ best = 0; }
+  }
+  async function maybeSaveBest(){
+    try{
+      if(score > best){
+        best = score;
+        await window.storage.set('jewelblock-best', String(best), false);
+        bestNumEl.textContent = best;
+      }
+    }catch(e){ /* storage unavailable */ }
+  }
+
+  function showScorePopup(text){
+    const popup = document.createElement('div');
+    popup.className = 'score-popup';
+    popup.textContent = text;
+    boardWrapEl.appendChild(popup);
+    requestAnimationFrame(()=> popup.classList.add('rise'));
+    setTimeout(()=> popup.remove(), 750);
+  }
+
+  function clearLines(fullRows, fullCols, callback){
+    const set = new Set();
+    fullRows.forEach(r=>{ for(let c=0;c<SIZE;c++) set.add(r+','+c); });
+    fullCols.forEach(c=>{ for(let r=0;r<SIZE;r++) set.add(r+','+c); });
+    set.forEach(key=>{
+      const [r,c] = key.split(',').map(Number);
+      const el = blockEls[r][c];
+      if(el) el.classList.add('clearing');
+    });
+    setTimeout(()=>{
+      set.forEach(key=>{
+        const [r,c] = key.split(',').map(Number);
+        grid[r][c] = null;
+        const el = blockEls[r][c];
+        if(el){ el.remove(); blockEls[r][c] = null; }
+      });
+      callback();
+    }, 220);
+  }
+
+  function commitPlacement(shape, colorIdx, r0, c0){
+    const cells = shape.map(([dr,dc])=>[r0+dr, c0+dc]);
+    cells.forEach(([r,c])=>{ grid[r][c] = colorIdx; });
+    renderNewBlocks(cells, colorIdx);
+    score += cells.length;
+    updateScoreDisplay();
+    const {fullRows, fullCols} = findFullLines(grid);
+    const linesCleared = fullRows.length + fullCols.length;
+    if(linesCleared > 0){
+      const bonus = linesCleared*10 + Math.max(0, linesCleared-1)*5;
+      score += bonus;
+      updateScoreDisplay();
+      showScorePopup('+'+bonus);
+      clearLines(fullRows, fullCols, finalizeTurn);
+    } else {
+      finalizeTurn();
+    }
+  }
+
+  function finalizeTurn(){
+    if(traySlots.every(s=>s===null)){
+      for(let i=0;i<3;i++) traySlots[i] = generatePiece(grid);
+      renderAllTraySlots();
+    }
+    checkGameOver();
+  }
+
+  function checkGameOver(){
+    const anyPlayable = traySlots.some(s => s && canPlaceAnywhere(s.shape, grid));
+    if(!anyPlayable){ triggerGameOver(); }
+  }
+
+  async function triggerGameOver(){
+    isGameOver = true;
+    finalScoreText.textContent = `स्कोर: ${score}`;
+    gameOverOverlay.classList.remove('hidden');
+    await maybeSaveBest();
+  }
+
+  // --- Drag handling ---
+  function onTrayPointerDown(e, slotIndex){
+    if(paused || isGameOver) return;
+    const slot = traySlots[slotIndex];
+    if(!slot) return;
+    e.preventDefault();
+    computeCellSize();
+    draggingSlot = slotIndex;
+    draggingShapeData = slot;
+    const dims = shapeDims(slot.shape);
+    ghostEl = document.createElement('div');
+    ghostEl.className = 'ghost-piece';
+    ghostEl.style.width = (dims.cols*cellSize) + 'px';
+    ghostEl.style.height = (dims.rows*cellSize) + 'px';
+    const geo = geometry();
+    slot.shape.forEach(([dr,dc])=>{
+      const mini = document.createElement('div');
+      mini.className = 'ghost-cell';
+      mini.style.left = (dc*cellSize + (cellSize-geo.blockSize)/2) + 'px';
+      mini.style.top = (dr*cellSize + (cellSize-geo.blockSize)/2) + 'px';
+      mini.style.width = geo.blockSize + 'px';
+      mini.style.height = geo.blockSize + 'px';
+      mini.style.background = `linear-gradient(145deg, ${COLORS[slot.color].a}, ${COLORS[slot.color].b})`;
+      ghostEl.appendChild(mini);
+    });
+    document.body.appendChild(ghostEl);
+    slotEls[slotIndex].style.visibility = 'hidden';
+    document.body.classList.add('dragging-active');
+    positionGhost(e.clientX, e.clientY, dims);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  }
+
+  function positionGhost(clientX, clientY, dims){
+    const w = dims.cols*cellSize, h = dims.rows*cellSize;
+    const lift = cellSize*1.4;
+    const left = clientX - w/2;
+    const top = clientY - h - lift;
+    ghostEl.style.left = left+'px';
+    ghostEl.style.top = top+'px';
+    evaluatePlacement(left, top, dims);
+  }
+
+  function onPointerMove(e){
+    if(!ghostEl) return;
+    positionGhost(e.clientX, e.clientY, shapeDims(draggingShapeData.shape));
+  }
+
+  function evaluatePlacement(ghostLeft, ghostTop, dims){
+    const boardRect = boardEl.getBoundingClientRect();
+    const ghostRight = ghostLeft + dims.cols*cellSize, ghostBottom = ghostTop + dims.rows*cellSize;
+    const overlaps = !(ghostRight<boardRect.left || ghostLeft>boardRect.right || ghostBottom<boardRect.top || ghostTop>boardRect.bottom);
+    clearPreview();
+    if(!overlaps){ currentPlacement = null; return; }
+    let c0 = Math.round((ghostLeft-boardRect.left)/cellSize);
+    let r0 = Math.round((ghostTop-boardRect.top)/cellSize);
+    c0 = Math.max(0, Math.min(SIZE-dims.cols, c0));
+    r0 = Math.max(0, Math.min(SIZE-dims.rows, r0));
+    const valid = canPlace(draggingShapeData.shape, grid, r0, c0);
+    currentPlacement = {r0, c0, valid};
+    draggingShapeData.shape.forEach(([dr,dc])=>{
+      const r=r0+dr, c=c0+dc;
+      if(r>=0&&r<SIZE&&c>=0&&c<SIZE) cellEls[r][c].classList.add(valid?'preview-valid':'preview-invalid');
+    });
+    if(valid){
+      const temp = grid.map(row=>row.slice());
+      draggingShapeData.shape.forEach(([dr,dc])=>{ temp[r0+dr][c0+dc] = draggingShapeData.color; });
+      const {fullRows, fullCols} = findFullLines(temp);
+      fullRows.forEach(r=>{ for(let c=0;c<SIZE;c++) cellEls[r][c].classList.add('preview-clear'); });
+      fullCols.forEach(c=>{ for(let r=0;r<SIZE;r++) cellEls[r][c].classList.add('preview-clear'); });
+    }
+  }
+
+  function onPointerUp(){
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    document.body.classList.remove('dragging-active');
+    clearPreview();
+    if(ghostEl){ ghostEl.remove(); ghostEl=null; }
+    const slotIndex = draggingSlot;
+    slotEls[slotIndex].style.visibility = 'visible';
+    if(currentPlacement && currentPlacement.valid){
+      const {r0,c0} = currentPlacement;
+      const shapeData = draggingShapeData;
+      traySlots[slotIndex] = null;
+      renderTraySlot(slotIndex);
+      commitPlacement(shapeData.shape, shapeData.color, r0, c0);
+    }
+    draggingSlot = null; draggingShapeData = null; currentPlacement = null;
+  }
+
+  // --- Pause / restart ---
+  pauseBtn.addEventListener('click', ()=>{
+    if(isGameOver) return;
+    paused = true;
+    pauseOverlay.classList.remove('hidden');
+  });
+  resumeBtn.addEventListener('click', ()=>{
+    paused = false;
+    pauseOverlay.classList.add('hidden');
+  });
+  restartBtn.addEventListener('click', startNewGame);
+  newGameBtn.addEventListener('click', startNewGame);
+
+  function startNewGame(){
+    grid = Array.from({length:SIZE}, ()=>Array(SIZE).fill(null));
+    blockEls = Array.from({length:SIZE}, ()=>Array(SIZE).fill(null));
+    blocksLayer.innerHTML = '';
+    score = 0;
+    updateScoreDisplay();
+    isGameOver = false;
+    paused = false;
+    pauseOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    traySlots = [null, null, null];
+    repositionAll();
+    finalizeTurn();
+  }
+
+  window.addEventListener('resize', repositionAll);
+
+  // --- init ---
+  buildCellsLayer();
+  blockEls = Array.from({length:SIZE}, ()=>Array(SIZE).fill(null));
+  grid = Array.from({length:SIZE}, ()=>Array(SIZE).fill(null));
+  traySlots = [null, null, null];
+  score = 0; best = 0;
+  repositionAll();
+  updateScoreDisplay();
+  loadBest();
+  finalizeTurn();
+})();
+</script>
+</body>
+</html>
